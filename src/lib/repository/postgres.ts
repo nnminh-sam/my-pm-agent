@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Db, Row, Statement } from "../db";
+import { StorageError } from "../storage-error";
 import { PlaybookVersion } from "../playbook";
 import {
   ApiKeyMeta,
@@ -239,7 +240,7 @@ export class PgRepository implements Repository {
       `update ${PARENT[kind]} set ${counter} = ${counter} + $2::int where id = $1 returning ${counter} - $2::int + 1 as first`,
       [parentId, count],
     );
-    if (!rows.length) throw new Error(`No ${PARENT[kind].slice(0, -1)} with id ${parentId}`);
+    if (!rows.length) throw new StorageError(`No ${PARENT[kind].slice(0, -1)} with id ${parentId}`);
     return Number(rows[0].first);
   }
 

@@ -1,0 +1,1732 @@
+{
+  "tools": [
+    {
+      "name": "get_overview",
+      "title": "Overview",
+      "description": "Start here. Today's date and plan, active projects and milestones with progress and projected finish, deadline risks, the top lifecycle next actions and warnings (get_next has them all), settings and data problems.",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      },
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "list_tasks",
+      "title": "List tasks",
+      "description": "List tasks with their scheduled slot. Done and cancelled tasks are hidden unless include_closed is true.",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      },
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "todo",
+                "in_progress",
+                "blocked",
+                "done",
+                "cancelled"
+              ]
+            }
+          },
+          "project": {
+            "description": "Project code (e.g. PMA): tasks of all its milestones.",
+            "type": "string"
+          },
+          "milestone": {
+            "description": "Milestone code, e.g. PMA-M2.",
+            "type": "string"
+          },
+          "tag": {
+            "type": "string"
+          },
+          "unestimated": {
+            "description": "Only tasks without an estimate.",
+            "type": "boolean"
+          },
+          "include_closed": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "name": "get_task",
+      "title": "Get task",
+      "description": "A task's full details, including its markdown description, log and scheduled slot, plus what's needed to start on it: milestone_context (code, title, status, spec), project_context (code, title) and dependencies (code, title, status). Also comments (oldest first: id, author, created_at, body) and, when the task has PRs, pull_requests: per PR its ref, url, overview (title, body, state, GitHub milestone, reviewers with states, assignees) and sync ({sync: synced | out_of_sync | never, fetched_at, reason}, plus message and retry_after when the last attempt failed or GitHub rate-limited). Both come from stored snapshots and never call GitHub (a PR whose repo is no longer linked to a project shows no overview, reason not_linked); for the diff or review threads use `gh`.",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      },
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Task code, e.g. PMA-M1-T3 (or its id)."
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "create_tasks",
+      "title": "Create tasks",
+      "description": "Create one or more tasks in one call (preferred for breakdowns). Each task goes in a milestone and is numbered within it (PMA-M2-T5). Give each task a `ref` so others in the batch can depend on it. Returns the new codes and the effect on the schedule.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      },
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "tasks": {
+            "minItems": 1,
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "ref": {
+                  "description": "Temporary key so other tasks in the same batch can depend on this one.",
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "description": {
+                  "description": "Markdown: context, acceptance criteria, notes.",
+                  "type": "string"
+                },
+                "milestone": {
+                  "type": "string",
+                  "description": "Milestone code, e.g. PMA-M2 (or its id). The task is numbered within it: PMA-M2-T5."
+                },
+                "priority": {
+                  "description": "P0 (critical) … P3 (low). Defaults to the milestone's priority.",
+                  "type": "string",
+                  "enum": [
+                    "P0",
+                    "P1",
+                    "P2",
+                    "P3"
+                  ]
+                },
+                "estimate": {
+                  "description": "Hours. Prefer `pert` for anything non-trivial.",
+                  "type": "number",
+                  "minimum": 0
+                },
+                "pert": {
+                  "type": "object",
+                  "properties": {
+                    "optimistic": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "likely": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "pessimistic": {
+                      "type": "number",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "optimistic",
+                    "likely",
+                    "pessimistic"
+                  ],
+                  "description": "Three-point estimate in hours; stored as the PERT mean (o + 4m + p) / 6 plus the [o, p] range."
+                },
+                "deadline": {
+                  "type": "string",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                },
+                "not_before": {
+                  "type": "string",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                },
+                "depends_on": {
+                  "description": "Existing task codes (or ids), or `ref`s from this batch.",
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "tags": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "todo",
+                    "in_progress",
+                    "blocked",
+                    "done",
+                    "cancelled"
+                  ]
+                }
+              },
+              "required": [
+                "title",
+                "milestone"
+              ]
+            }
+          }
+        },
+        "required": [
+          "tasks"
+        ]
+      }
+    },
+    {
+      "name": "update_task",
+      "title": "Update task",
+      "description": "Change any task field — status, priority, estimate (or pert), deadline, not_before, depends_on, order, tags, prs, description, milestone (moves it: the code changes) — or append a note. Nullable fields accept null to clear them. Set `prs` right after opening a pull request, with its URL or owner/repo#N (stored as owner/repo#N); it replaces the list ([] clears it). The PR's repo must be linked to the task's project (update_project repos). Returns the task's new slot and the effect on the schedule.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "idempotentHint": true
+      },
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "todo",
+              "in_progress",
+              "blocked",
+              "done",
+              "cancelled"
+            ]
+          },
+          "priority": {
+            "description": "null → inherit from the milestone.",
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "P0",
+                  "P1",
+                  "P2",
+                  "P3"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "milestone": {
+            "description": "Move to another milestone (code or id). The task takes that milestone's next number, so its code changes.",
+            "type": "string"
+          },
+          "estimate": {
+            "type": "number",
+            "minimum": 0
+          },
+          "pert": {
+            "type": "object",
+            "properties": {
+              "optimistic": {
+                "type": "number",
+                "minimum": 0
+              },
+              "likely": {
+                "type": "number",
+                "minimum": 0
+              },
+              "pessimistic": {
+                "type": "number",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "optimistic",
+              "likely",
+              "pessimistic"
+            ],
+            "description": "Three-point estimate in hours; stored as the PERT mean (o + 4m + p) / 6 plus the [o, p] range."
+          },
+          "spent": {
+            "description": "Total hours worked (overwrites). Use log_time to add.",
+            "type": "number",
+            "minimum": 0
+          },
+          "deadline": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "not_before": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "depends_on": {
+            "description": "Task codes (or ids).",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "prs": {
+            "description": "Pull requests this task covers, as GitHub URLs or owner/repo#N (stored as owner/repo#N). Replaces the list; [] clears it. Each repo must be linked to the task's project.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "order": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "description": {
+            "description": "Replaces the markdown body.",
+            "type": "string"
+          },
+          "append_note": {
+            "description": "Appended to the body under a dated heading.",
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "description": "Task code, e.g. PMA-M1-T3 (or its id)."
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "add_comment",
+      "title": "Add a task comment",
+      "description": "Append a plain-text note to a task (any project). Use it for progress, findings or hand-off notes; it is stored as written, never edited. Not markdown, and my_pm never resolves references in it (a PR link or task code stays text). Comments are append-only over MCP (the user can delete them in the web UI); get_task returns them. Returns the created comment (author is agent). Max 10000 characters.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      },
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Task code, e.g. PMA-M1-T3 (or its id)."
+          },
+          "body": {
+            "type": "string",
+            "description": "The note, plain text."
+          }
+        },
+        "required": [
+          "id",
+          "body"
+        ]
+      }
+    },
+    {
+      "name": "log_time",
+      "title": "Log time",
+      "description": "Add hours worked on a task (moves it to in_progress). Set done=true to complete it. Logged time drives estimate calibration.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      },
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Task code, e.g. PMA-M1-T3 (or its id)."
+          },
+          "hours": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "note": {
+            "type": "string"
+          },
+          "done": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "hours"
+        ]
+      }
+    },
+    {
+      "name": "reorder_tasks",
+      "title": "Reorder tasks",
+      "description": "Set the manual order of tasks (first = do first). Order breaks ties within the same priority; to move a task ahead of higher-priority work, change its priority or add a dependency instead.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "idempotentHint": true
+      },
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "ids": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Task codes (or ids), first = do first."
+          }
+        },
+        "required": [
+          "ids"
+        ]
+      }
+    },
+    {
+      "name": "list_milestones",
+      "title": "List milestones",
+      "description": "Milestones with task counts, estimated/remaining hours (± σ), progress and projected finish.",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      },
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "project": {
+            "description": "Project code, e.g. PMA.",
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "get_milestone",
+      "title": "Get milestone",
+      "description": "A milestone's spec, estimate rollup, projected finish and all of its tasks.",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      },
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Milestone code, e.g. PMA-M2 (or its id)."
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "create_milestone",
+      "title": "Create milestone",
+      "description": "Create a milestone in a project, with a markdown spec. It's numbered within the project (PMA-M3). Break it down afterwards with the breakdown_milestone prompt.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      },
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "project": {
+            "type": "string",
+            "description": "Project code, e.g. PMA (or its id). The milestone is numbered within it: PMA-M3."
+          },
+          "description": {
+            "description": "Markdown spec: goal, scope, out of scope, acceptance criteria.",
+            "type": "string"
+          },
+          "priority": {
+            "description": "Defaults to the project's priority.",
+            "type": "string",
+            "enum": [
+              "P0",
+              "P1",
+              "P2",
+              "P3"
+            ]
+          },
+          "deadline": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "idea",
+              "planned",
+              "in_progress",
+              "done",
+              "cancelled"
+            ]
+          }
+        },
+        "required": [
+          "title",
+          "project"
+        ]
+      }
+    },
+    {
+      "name": "update_milestone",
+      "title": "Update milestone",
+      "description": "Change a milestone's title, spec, project, priority, deadline or status. Moving it to another project renumbers it, and its tasks' codes follow. Tasks inherit its priority and deadline; it inherits from its project.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "idempotentHint": true
+      },
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "project": {
+            "description": "Move to another project (code or id). The milestone takes that project's next number; its tasks' codes follow.",
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "priority": {
+            "description": "null → inherit from the project.",
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "P0",
+                  "P1",
+                  "P2",
+                  "P3"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "deadline": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "idea",
+              "planned",
+              "in_progress",
+              "done",
+              "cancelled"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "description": "Milestone code, e.g. PMA-M2 (or its id)."
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "list_projects",
+      "title": "List projects",
+      "description": "Projects with milestone/task counts, estimated/remaining hours, progress and projected finish vs deadline.",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      },
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "include_closed": {
+            "description": "Include done and cancelled projects.",
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "name": "get_project",
+      "title": "Get project",
+      "description": "A project's description, rollup, projected finish and a summary of each of its milestones.",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      },
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Project code, e.g. PMA (or its id)."
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "create_project",
+      "title": "Create project",
+      "description": "Create a project: the top level that groups milestones. It needs a short unique code (2–6 letters/digits, e.g. PMA) that prefixes its milestone and task codes; propose one from the title. Its priority and deadline are inherited by its milestones and tasks. Plan its milestones afterwards with the breakdown_project prompt.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      },
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "code": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9]{1,5}$",
+            "description": "Short unique code that prefixes its milestone and task codes: PMA → PMA-M1, PMA-M1-T3."
+          },
+          "description": {
+            "description": "Markdown: goal, success criteria, constraints, milestones.",
+            "type": "string"
+          },
+          "priority": {
+            "description": "Default for its milestones and tasks (P2 if omitted).",
+            "type": "string",
+            "enum": [
+              "P0",
+              "P1",
+              "P2",
+              "P3"
+            ]
+          },
+          "deadline": {
+            "description": "Applies to every task in the project.",
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "planned",
+              "active",
+              "on_hold",
+              "done",
+              "cancelled"
+            ]
+          },
+          "repos": {
+            "description": "Its git remotes (any form: https, ssh, git@host:owner/repo); stored as github.com/owner/repo.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "title",
+          "code"
+        ]
+      }
+    },
+    {
+      "name": "update_project",
+      "title": "Update project",
+      "description": "Change a project's title, code, description, priority, deadline or status. A new code renames every milestone and task code in the project. Setting status to on_hold, done or cancelled takes all its tasks off the schedule.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "idempotentHint": true
+      },
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "code": {
+            "description": "Renames every milestone and task code in the project (PMA-M1 → NEW-M1).",
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9]{1,5}$"
+          },
+          "description": {
+            "type": "string"
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "P0",
+              "P1",
+              "P2",
+              "P3"
+            ]
+          },
+          "deadline": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "description": "on_hold / done / cancelled take the project's tasks off the schedule.",
+            "type": "string",
+            "enum": [
+              "planned",
+              "active",
+              "on_hold",
+              "done",
+              "cancelled"
+            ]
+          },
+          "repos": {
+            "description": "Replaces its git remotes (any form; stored normalized).",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "detectors": {
+            "description": "Replaces the playbook detectors that fired in its repos (e.g. migrations); their checks apply to the project.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "id": {
+            "type": "string",
+            "description": "Project code, e.g. PMA (or its id)."
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "get_next",
+      "title": "What's next",
+      "description": "What to do next across all projects: lifecycle warnings (no playbook, no project rules, a newer playbook version), each active milestone's next action ranked by deadline risk, then priority, then later stage first, then deadline, and today's scheduled blocks. Ideas and finished milestones aren't listed.",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      },
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "project": {
+            "description": "Only this project (code, e.g. PMA).",
+            "type": "string"
+          },
+          "limit": {
+            "description": "Most next actions to return (default 10).",
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 50
+          }
+        }
+      }
+    },
+    {
+      "name": "get_lifecycle",
+      "title": "Project lifecycle",
+      "description": "One project's lifecycle: its pinned playbook version, environments, warnings, and each milestone's stage, open checks, the current stage's checks (state, source, evidence), environments reached and next action. Done milestones are summarized.",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      },
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "Project code, e.g. PMA (or its id)."
+          }
+        },
+        "required": [
+          "project"
+        ]
+      }
+    },
+    {
+      "name": "pass_check",
+      "title": "Pass a check",
+      "description": "Record that a milestone's lifecycle check passed, with evidence (a link, a commit, or one line). Any stage's check can be passed early. advance_stage moves the milestone on once its stage's checks pass.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      },
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "milestone": {
+            "type": "string",
+            "description": "Milestone code, e.g. PMA-M6 (or its id)."
+          },
+          "check": {
+            "type": "string",
+            "description": "Check key, e.g. spec.accepted (get_lifecycle lists them)."
+          },
+          "evidence": {
+            "type": "string"
+          },
+          "by": {
+            "description": "Who recorded it, e.g. your name or claude.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "milestone",
+          "check"
+        ]
+      }
+    },
+    {
+      "name": "fail_check",
+      "title": "Fail a check",
+      "description": "Record that a check failed (e.g. review findings), with what failed. It blocks advancing until it passes or is waived.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      },
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "milestone": {
+            "type": "string",
+            "description": "Milestone code, e.g. PMA-M6 (or its id)."
+          },
+          "check": {
+            "type": "string",
+            "description": "Check key, e.g. spec.accepted (get_lifecycle lists them)."
+          },
+          "evidence": {
+            "type": "string",
+            "minLength": 1,
+            "description": "What failed."
+          },
+          "by": {
+            "description": "Who recorded it, e.g. your name or claude.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "milestone",
+          "check",
+          "evidence"
+        ]
+      }
+    },
+    {
+      "name": "waive_check",
+      "title": "Waive a check",
+      "description": "Skip a check for this milestone, with the reason (kept on the record). Use it when a check doesn't apply; confirm with the user before waiving checks they care about.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      },
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "milestone": {
+            "type": "string",
+            "description": "Milestone code, e.g. PMA-M6 (or its id)."
+          },
+          "check": {
+            "type": "string",
+            "description": "Check key, e.g. spec.accepted (get_lifecycle lists them)."
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          },
+          "by": {
+            "description": "Who recorded it, e.g. your name or claude.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "milestone",
+          "check",
+          "reason"
+        ]
+      }
+    },
+    {
+      "name": "reopen_check",
+      "title": "Reopen a check",
+      "description": "Clear a check's recorded result, so it's open again (auto checks go back to being computed).",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      },
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "milestone": {
+            "type": "string",
+            "description": "Milestone code, e.g. PMA-M6 (or its id)."
+          },
+          "check": {
+            "type": "string",
+            "description": "Check key, e.g. spec.accepted (get_lifecycle lists them)."
+          }
+        },
+        "required": [
+          "milestone",
+          "check"
+        ]
+      }
+    },
+    {
+      "name": "advance_stage",
+      "title": "Advance stage",
+      "description": "Move a milestone to its next lifecycle stage (idea → spec → design → plan → build → verify → release → learn → done, or maintain after learn when the retro proposed playbook changes). Refused while the current stage has open or failed checks: pass or waive them first. `to` can also be an earlier stage, to send it back.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      },
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "milestone": {
+            "type": "string",
+            "description": "Milestone code, e.g. PMA-M6 (or its id)."
+          },
+          "to": {
+            "description": "Default: the next stage (after learn: done).",
+            "type": "string",
+            "enum": [
+              "idea",
+              "spec",
+              "design",
+              "plan",
+              "build",
+              "verify",
+              "release",
+              "learn",
+              "maintain",
+              "done"
+            ]
+          }
+        },
+        "required": [
+          "milestone"
+        ]
+      }
+    },
+    {
+      "name": "record_deployment",
+      "title": "Record deployment",
+      "description": "Record that a milestone reached an environment of its playbook (e.g. dev, staging, prod), with the commit or URL. Environments go in promotion order; skipping one needs a note saying why.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      },
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "at": {
+            "description": "When it reached the environment (default today).",
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "ref": {
+            "description": "Commit, tag or release.",
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "by": {
+            "type": "string"
+          },
+          "note": {
+            "description": "Required when an earlier environment hasn't been reached: why it went out of order.",
+            "type": "string"
+          },
+          "milestone": {
+            "type": "string",
+            "description": "Milestone code, e.g. PMA-M6 (or its id)."
+          },
+          "env": {
+            "type": "string",
+            "description": "Environment name, e.g. prod."
+          }
+        },
+        "required": [
+          "milestone",
+          "env"
+        ]
+      }
+    },
+    {
+      "name": "set_playbook_version",
+      "title": "Pin playbook version",
+      "description": "Pin a project to a stored playbook version (e.g. PMA@1.2.0): to adopt a playbook, upgrade, or roll back. When adopting, `stages` places existing milestones on the lifecycle (milestone code → stage) and puts their status in step. Confirm with the user before re-pinning.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "idempotentHint": true
+      },
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "Project code, e.g. PMA."
+          },
+          "version": {
+            "type": "string",
+            "description": "A stored version, e.g. PMA@1.2.0 (sync_playbook stores one)."
+          },
+          "stages": {
+            "description": "Milestone code → stage, e.g. { \"PMA-M3\": \"release\" }.",
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "string",
+              "enum": [
+                "idea",
+                "spec",
+                "design",
+                "plan",
+                "build",
+                "verify",
+                "release",
+                "learn",
+                "maintain"
+              ]
+            }
+          }
+        },
+        "required": [
+          "project",
+          "version"
+        ]
+      }
+    },
+    {
+      "name": "sync_playbook",
+      "title": "Store playbook version",
+      "description": "Store a compiled playbook (a project's playbook merged with its layers, as pm-flow builds it) as a new version. Sending the same content again changes nothing; changed content needs a new version number. pm-flow normally calls POST /api/playbooks instead.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "idempotentHint": true
+      },
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "playbook": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {},
+            "description": "{ name, version, layers, software, principles, environments, checks, detectors, rules } (src/lib/playbook.ts)."
+          }
+        },
+        "required": [
+          "playbook"
+        ]
+      }
+    },
+    {
+      "name": "get_schedule",
+      "title": "Get schedule",
+      "description": "Compute the plan from now: day-by-day time blocks, projected finish, deadline risks, unscheduled tasks (with reasons) and warnings (over-estimate, too large).",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      },
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "days": {
+            "description": "Working days to show (default 10).",
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 90
+          },
+          "format": {
+            "description": "text (default) is a readable plan; json has every field.",
+            "type": "string",
+            "enum": [
+              "text",
+              "json"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "get_estimation_stats",
+      "title": "Estimation stats",
+      "description": "How accurate past estimates were (actual ÷ estimate), overall and per tag, plus recent completed tasks as reference points. Read before estimating.",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      },
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "update_settings",
+      "title": "Update settings",
+      "description": "Change timezone, working hours per weekday (e.g. mon: [\"09:00-12:00\",\"13:00-17:00\"]), days_off, per-date overrides, estimate buffer, min_block_hours, max_task_hours or horizon_days. Only the given fields change.",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "idempotentHint": true
+      },
+      "input_schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "timezone": {
+            "type": "string"
+          },
+          "work_hours": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "enum": [
+                "sun",
+                "mon",
+                "tue",
+                "wed",
+                "thu",
+                "fri",
+                "sat"
+              ]
+            },
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^\\d{2}:\\d{2}-\\d{2}:\\d{2}$"
+              }
+            }
+          },
+          "days_off": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            }
+          },
+          "overrides": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^\\d{2}:\\d{2}-\\d{2}:\\d{2}$"
+              }
+            }
+          },
+          "buffer": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "min_block_hours": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "max_task_hours": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "horizon_days": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 365
+          }
+        }
+      }
+    }
+  ],
+  "prompts": [
+    "breakdown_project",
+    "breakdown_milestone",
+    "estimate_tasks",
+    "work_on_task",
+    "replan",
+    "daily_checkin"
+  ],
+  "steps": [
+    {
+      "tool": "update_settings",
+      "args": {
+        "timezone": "UTC"
+      },
+      "isError": false,
+      "text": "{\n  \"timezone\": \"UTC\",\n  \"work_hours\": {\n    \"mon\": [\n      \"09:00-12:00\",\n      \"13:00-17:00\"\n    ],\n    \"tue\": [\n      \"09:00-12:00\",\n      \"13:00-17:00\"\n    ],\n    \"wed\": [\n      \"09:00-12:00\",\n      \"13:00-17:00\"\n    ],\n    \"thu\": [\n      \"09:00-12:00\",\n      \"13:00-17:00\"\n    ],\n    \"fri\": [\n      \"09:00-12:00\",\n      \"13:00-17:00\"\n    ]\n  },\n  \"days_off\": [],\n  \"overrides\": {},\n  \"buffer\": 1,\n  \"min_block_hours\": 0.5,\n  \"max_task_hours\": 8,\n  \"horizon_days\": 90\n}"
+    },
+    {
+      "tool": "create_project",
+      "args": {
+        "title": "Golden",
+        "code": "GLD"
+      },
+      "isError": false,
+      "text": "{\n  \"code\": \"GLD\",\n  \"id\": \"<uuid-1>\",\n  \"title\": \"Golden\",\n  \"status\": \"active\",\n  \"priority\": \"P2\",\n  \"repos\": [],\n  \"detectors\": [],\n  \"created\": \"2026-12-07\",\n  \"last_milestone_number\": 0,\n  \"description\": \"\"\n}"
+    },
+    {
+      "tool": "create_milestone",
+      "args": {
+        "title": "Core",
+        "project": "GLD"
+      },
+      "isError": false,
+      "text": "{\n  \"code\": \"GLD-M1\",\n  \"id\": \"<uuid-2>\",\n  \"number\": 1,\n  \"title\": \"Core\",\n  \"status\": \"planned\",\n  \"project\": \"GLD\",\n  \"created\": \"2026-12-07\",\n  \"last_task_number\": 0,\n  \"checks\": {},\n  \"deployments\": {},\n  \"spec\": \"\"\n}"
+    },
+    {
+      "tool": "create_milestone",
+      "args": {
+        "title": "Later",
+        "project": "GLD"
+      },
+      "isError": false,
+      "text": "{\n  \"code\": \"GLD-M2\",\n  \"id\": \"<uuid-3>\",\n  \"number\": 2,\n  \"title\": \"Later\",\n  \"status\": \"planned\",\n  \"project\": \"GLD\",\n  \"created\": \"2026-12-07\",\n  \"last_task_number\": 0,\n  \"checks\": {},\n  \"deployments\": {},\n  \"spec\": \"\"\n}"
+    },
+    {
+      "tool": "create_tasks",
+      "args": {
+        "tasks": [
+          {
+            "title": "Design",
+            "milestone": "GLD-M1",
+            "estimate": 2
+          },
+          {
+            "title": "Build",
+            "milestone": "GLD-M1",
+            "estimate": 3
+          }
+        ]
+      },
+      "isError": false,
+      "text": "{\n  \"created\": [\n    {\n      \"code\": \"GLD-M1-T1\",\n      \"id\": \"<uuid-4>\",\n      \"title\": \"Design\",\n      \"status\": \"todo\",\n      \"milestone\": \"GLD-M1\",\n      \"estimate\": 2,\n      \"scheduled\": \"2026-12-07 09:00 → 2026-12-07 11:00\"\n    },\n    {\n      \"code\": \"GLD-M1-T2\",\n      \"id\": \"<uuid-5>\",\n      \"title\": \"Build\",\n      \"status\": \"todo\",\n      \"milestone\": \"GLD-M1\",\n      \"estimate\": 3,\n      \"scheduled\": \"2026-12-07 11:00 → 2026-12-07 15:00\"\n    }\n  ],\n  \"schedule\": {\n    \"finish\": \"2026-12-07 15:00\",\n    \"total_hours\": 5,\n    \"at_risk\": [],\n    \"not_scheduled\": []\n  }\n}"
+    },
+    {
+      "tool": "update_task",
+      "args": {
+        "id": "GLD-M1-T2",
+        "depends_on": [
+          "GLD-M1-T1"
+        ]
+      },
+      "isError": false,
+      "text": "{\n  \"task\": {\n    \"code\": \"GLD-M1-T2\",\n    \"id\": \"<uuid-5>\",\n    \"title\": \"Build\",\n    \"status\": \"todo\",\n    \"milestone\": \"GLD-M1\",\n    \"estimate\": 3,\n    \"depends_on\": [\n      \"GLD-M1-T1\"\n    ],\n    \"scheduled\": \"2026-12-07 11:00 → 2026-12-07 15:00\"\n  },\n  \"schedule\": {\n    \"finish\": \"2026-12-07 15:00\",\n    \"total_hours\": 5,\n    \"at_risk\": [],\n    \"not_scheduled\": []\n  }\n}"
+    },
+    {
+      "tool": "add_comment",
+      "args": {
+        "id": "GLD-M1-T1",
+        "body": "first note"
+      },
+      "isError": false,
+      "text": "{\n  \"id\": \"<uuid-6>\",\n  \"task_id\": \"<uuid-4>\",\n  \"author\": \"agent\",\n  \"created_at\": \"2026-12-07T08:07:00.000Z\",\n  \"body\": \"first note\"\n}"
+    },
+    {
+      "tool": "add_comment",
+      "args": {
+        "id": "GLD-M1-T1",
+        "body": "second note"
+      },
+      "isError": false,
+      "text": "{\n  \"id\": \"<uuid-7>\",\n  \"task_id\": \"<uuid-4>\",\n  \"author\": \"agent\",\n  \"created_at\": \"2026-12-07T08:08:00.000Z\",\n  \"body\": \"second note\"\n}"
+    },
+    {
+      "tool": "add_comment",
+      "args": {
+        "id": "GLD-M1-T1",
+        "body": "   "
+      },
+      "isError": true,
+      "text": "Comment body is empty"
+    },
+    {
+      "tool": "log_time",
+      "args": {
+        "id": "GLD-M1-T1",
+        "hours": 1,
+        "note": "start"
+      },
+      "isError": false,
+      "text": "{\n  \"task\": {\n    \"code\": \"GLD-M1-T1\",\n    \"id\": \"<uuid-4>\",\n    \"title\": \"Design\",\n    \"status\": \"in_progress\",\n    \"milestone\": \"GLD-M1\",\n    \"estimate\": 2,\n    \"spent\": 1,\n    \"scheduled\": \"2026-12-07 09:00 → 2026-12-07 10:00\"\n  },\n  \"schedule\": {\n    \"finish\": \"2026-12-07 14:00\",\n    \"total_hours\": 4,\n    \"at_risk\": [],\n    \"not_scheduled\": []\n  }\n}"
+    },
+    {
+      "tool": "reorder_tasks",
+      "args": {
+        "ids": [
+          "GLD-M1-T2",
+          "GLD-M1-T1"
+        ]
+      },
+      "isError": false,
+      "text": "{\n  \"tasks\": [\n    {\n      \"code\": \"GLD-M1-T2\",\n      \"id\": \"<uuid-5>\",\n      \"title\": \"Build\",\n      \"status\": \"todo\",\n      \"milestone\": \"GLD-M1\",\n      \"estimate\": 3,\n      \"depends_on\": [\n        \"GLD-M1-T1\"\n      ],\n      \"order\": 0,\n      \"scheduled\": \"2026-12-07 10:00 → 2026-12-07 14:00\"\n    },\n    {\n      \"code\": \"GLD-M1-T1\",\n      \"id\": \"<uuid-4>\",\n      \"title\": \"Design\",\n      \"status\": \"in_progress\",\n      \"milestone\": \"GLD-M1\",\n      \"estimate\": 2,\n      \"spent\": 1,\n      \"order\": 1,\n      \"scheduled\": \"2026-12-07 09:00 → 2026-12-07 10:00\"\n    }\n  ],\n  \"schedule\": {\n    \"finish\": \"2026-12-07 14:00\",\n    \"total_hours\": 4,\n    \"at_risk\": [],\n    \"not_scheduled\": []\n  }\n}"
+    },
+    {
+      "tool": "update_milestone",
+      "args": {
+        "id": "GLD-M2",
+        "title": "Later, renamed"
+      },
+      "isError": false,
+      "text": "{\n  \"code\": \"GLD-M2\",\n  \"id\": \"<uuid-3>\",\n  \"number\": 2,\n  \"title\": \"Later, renamed\",\n  \"status\": \"planned\",\n  \"project\": \"GLD\",\n  \"created\": \"2026-12-07\",\n  \"last_task_number\": 0,\n  \"checks\": {},\n  \"deployments\": {},\n  \"spec\": \"\"\n}"
+    },
+    {
+      "tool": "update_project",
+      "args": {
+        "id": "GLD",
+        "title": "Golden project"
+      },
+      "isError": false,
+      "text": "{\n  \"project\": {\n    \"code\": \"GLD\",\n    \"id\": \"<uuid-1>\",\n    \"title\": \"Golden project\",\n    \"status\": \"active\",\n    \"priority\": \"P2\",\n    \"milestones\": 2,\n    \"milestones_by_status\": {\n      \"planned\": 2\n    },\n    \"tasks\": 2,\n    \"by_status\": {\n      \"in_progress\": 1,\n      \"todo\": 1\n    },\n    \"unestimated\": 0,\n    \"estimate_hours\": 5,\n    \"estimate_sd_hours\": 0,\n    \"spent_hours\": 1,\n    \"remaining_hours\": 4,\n    \"progress\": 0,\n    \"projected_finish\": \"2026-12-07\",\n    \"unscheduled\": 0\n  },\n  \"schedule\": {\n    \"finish\": {\n      \"date\": \"2026-12-07\",\n      \"time\": \"14:00\"\n    },\n    \"total_hours\": 4,\n    \"at_risk\": []\n  }\n}"
+    },
+    {
+      "tool": "sync_playbook",
+      "args": {
+        "playbook": {
+          "name": "PMA",
+          "version": "1.0.0",
+          "principles": {
+            "clarity": "No build without an accepted spec",
+            "decisions": "Decisions that are hard to reverse are written down",
+            "small_steps": "Work moves in small, estimated steps",
+            "verified": "Nothing ships unverified",
+            "reversible": "Every release can be rolled back",
+            "learn": "Every release feeds back",
+            "improve": "The playbook improves from what each release teaches"
+          },
+          "environments": [
+            {
+              "name": "dev",
+              "app": "localhost:3000"
+            },
+            {
+              "name": "prod"
+            }
+          ],
+          "checks": {
+            "spec.accepted": {
+              "kind": "attest",
+              "principle": "clarity",
+              "skill": "spec",
+              "text": "Spec accepted, with acceptance criteria as a checklist"
+            },
+            "design.decisions_recorded": {
+              "kind": "attest",
+              "principle": "decisions",
+              "skill": "design",
+              "text": "Decisions that are hard to reverse are recorded, or none were needed"
+            },
+            "plan.estimated": {
+              "kind": "auto",
+              "rule": "tasks_estimated",
+              "principle": "small_steps"
+            },
+            "plan.small_tasks": {
+              "kind": "auto",
+              "rule": "tasks_small",
+              "principle": "small_steps"
+            },
+            "build.tasks_done": {
+              "kind": "auto",
+              "rule": "tasks_done",
+              "principle": "small_steps"
+            },
+            "verify.tests": {
+              "kind": "probe",
+              "signal": "tests",
+              "principle": "verified"
+            },
+            "verify.review": {
+              "kind": "attest",
+              "principle": "verified",
+              "skill": "verify",
+              "text": "Code reviewed and the findings fixed",
+              "task": {
+                "estimate": 0.5,
+                "title": "Review and fix findings"
+              }
+            },
+            "verify.acceptance": {
+              "kind": "attest",
+              "principle": "verified",
+              "text": "Every acceptance criterion checked against the running software"
+            },
+            "release.deployed": {
+              "kind": "auto",
+              "rule": "deployed",
+              "principle": "reversible"
+            },
+            "release.rollback_plan": {
+              "kind": "attest",
+              "principle": "reversible",
+              "env": "prod",
+              "text": "Rollback point recorded before the deploy"
+            },
+            "learn.retro": {
+              "kind": "attest",
+              "principle": "learn",
+              "skill": "retro",
+              "text": "Retro held; playbook changes proposed, or none needed"
+            },
+            "learn.time_logged": {
+              "kind": "auto",
+              "rule": "time_logged",
+              "principle": "learn"
+            },
+            "maintain.applied": {
+              "kind": "attest",
+              "principle": "improve",
+              "skill": "maintain",
+              "text": "Accepted playbook changes released as a new version"
+            }
+          },
+          "detectors": [
+            {
+              "name": "migrations",
+              "when": {
+                "exists": "migrations/"
+              },
+              "add": {
+                "release.migration_paired": {
+                  "kind": "attest",
+                  "principle": "reversible",
+                  "env": "prod",
+                  "text": "Migration applied in the same cut-over as the deploy; rollback point recorded"
+                }
+              }
+            }
+          ],
+          "software": "my_pm",
+          "layers": [
+            {
+              "name": "sdlc",
+              "version": "1.0.0"
+            }
+          ],
+          "rules": {
+            "project": 2,
+            "layers": 9
+          }
+        }
+      },
+      "isError": false,
+      "text": "{\n  \"ref\": \"PMA@1.0.0\",\n  \"hash\": \"08c06a642c6ea34c52c99ce3a9d526f11f818fb28926e05adb1fc6b90118873c\",\n  \"synced_at\": \"2026-12-07T08:14:00.000Z\",\n  \"created\": true\n}"
+    },
+    {
+      "tool": "sync_playbook",
+      "args": {
+        "playbook": {
+          "name": "X"
+        }
+      },
+      "isError": true,
+      "text": "✖ Invalid input: expected string, received undefined\n  → at version"
+    },
+    {
+      "tool": "set_playbook_version",
+      "args": {
+        "project": "GLD",
+        "version": "PMA@1.0.0"
+      },
+      "isError": false,
+      "text": "{\n  \"project\": \"GLD\",\n  \"playbook\": \"PMA@1.0.0\",\n  \"placed\": [],\n  \"warnings\": [],\n  \"next\": []\n}"
+    },
+    {
+      "tool": "get_lifecycle",
+      "args": {
+        "project": "GLD"
+      },
+      "isError": false,
+      "text": "{\n  \"code\": \"GLD\",\n  \"title\": \"Golden project\",\n  \"playbook\": \"PMA@1.0.0\",\n  \"environments\": [\n    \"dev\",\n    \"prod\"\n  ],\n  \"warnings\": [],\n  \"milestones\": [\n    {\n      \"code\": \"GLD-M1\",\n      \"id\": \"<uuid-2>\",\n      \"title\": \"Core\",\n      \"project\": \"GLD\",\n      \"status\": \"planned\",\n      \"stage\": \"idea\",\n      \"priority\": \"P2\",\n      \"at_risk\": false,\n      \"environments\": [\n        {\n          \"name\": \"dev\"\n        },\n        {\n          \"name\": \"prod\"\n        }\n      ],\n      \"open\": [],\n      \"next\": {\n        \"kind\": \"advance\",\n        \"to\": \"spec\",\n        \"text\": \"Advance to spec\"\n      },\n      \"checks\": []\n    },\n    {\n      \"code\": \"GLD-M2\",\n      \"id\": \"<uuid-3>\",\n      \"title\": \"Later, renamed\",\n      \"project\": \"GLD\",\n      \"status\": \"planned\",\n      \"stage\": \"idea\",\n      \"priority\": \"P2\",\n      \"at_risk\": false,\n      \"environments\": [\n        {\n          \"name\": \"dev\"\n        },\n        {\n          \"name\": \"prod\"\n        }\n      ],\n      \"open\": [],\n      \"next\": {\n        \"kind\": \"advance\",\n        \"to\": \"spec\",\n        \"text\": \"Advance to spec\"\n      },\n      \"checks\": []\n    }\n  ],\n  \"status\": \"active\",\n  \"checks\": 13\n}"
+    },
+    {
+      "tool": "pass_check",
+      "args": {
+        "milestone": "GLD-M1",
+        "check": "spec.accepted",
+        "evidence": "reviewed",
+        "by": "tester"
+      },
+      "isError": false,
+      "text": "{\n  \"code\": \"GLD-M1\",\n  \"id\": \"<uuid-2>\",\n  \"title\": \"Core\",\n  \"project\": \"GLD\",\n  \"status\": \"planned\",\n  \"stage\": \"idea\",\n  \"priority\": \"P2\",\n  \"at_risk\": false,\n  \"environments\": [\n    {\n      \"name\": \"dev\"\n    },\n    {\n      \"name\": \"prod\"\n    }\n  ],\n  \"open\": [],\n  \"next\": {\n    \"kind\": \"advance\",\n    \"to\": \"spec\",\n    \"text\": \"Advance to spec\"\n  },\n  \"checks\": [\n    {\n      \"key\": \"spec.accepted\",\n      \"stage\": \"spec\",\n      \"kind\": \"attest\",\n      \"source\": \"PMA@1.0.0\",\n      \"state\": \"passed\",\n      \"principle\": \"clarity\",\n      \"text\": \"Spec accepted, with acceptance criteria as a checklist\",\n      \"skill\": \"spec\",\n      \"result\": {\n        \"status\": \"passed\",\n        \"at\": \"2026-12-07\",\n        \"by\": \"tester\",\n        \"note\": \"reviewed\"\n      }\n    }\n  ]\n}"
+    },
+    {
+      "tool": "fail_check",
+      "args": {
+        "milestone": "GLD-M2",
+        "check": "spec.accepted",
+        "evidence": "needs work"
+      },
+      "isError": false,
+      "text": "{\n  \"code\": \"GLD-M2\",\n  \"id\": \"<uuid-3>\",\n  \"title\": \"Later, renamed\",\n  \"project\": \"GLD\",\n  \"status\": \"planned\",\n  \"stage\": \"idea\",\n  \"priority\": \"P2\",\n  \"at_risk\": false,\n  \"environments\": [\n    {\n      \"name\": \"dev\"\n    },\n    {\n      \"name\": \"prod\"\n    }\n  ],\n  \"open\": [],\n  \"next\": {\n    \"kind\": \"advance\",\n    \"to\": \"spec\",\n    \"text\": \"Advance to spec\"\n  },\n  \"checks\": [\n    {\n      \"key\": \"spec.accepted\",\n      \"stage\": \"spec\",\n      \"kind\": \"attest\",\n      \"source\": \"PMA@1.0.0\",\n      \"state\": \"failed\",\n      \"principle\": \"clarity\",\n      \"text\": \"Spec accepted, with acceptance criteria as a checklist\",\n      \"skill\": \"spec\",\n      \"result\": {\n        \"status\": \"failed\",\n        \"at\": \"2026-12-07\",\n        \"note\": \"needs work\"\n      }\n    }\n  ]\n}"
+    },
+    {
+      "tool": "waive_check",
+      "args": {
+        "milestone": "GLD-M2",
+        "check": "design.review",
+        "reason": "not needed"
+      },
+      "isError": true,
+      "text": "design.review isn't a check of GLD's playbook PMA@1.0.0 (checks: spec.accepted, design.decisions_recorded, plan.estimated, plan.small_tasks, build.tasks_done, verify.tests, verify.review, verify.acceptance, release.deployed, release.rollback_plan, learn.retro, learn.time_logged, maintain.applied)"
+    },
+    {
+      "tool": "reopen_check",
+      "args": {
+        "milestone": "GLD-M2",
+        "check": "spec.accepted"
+      },
+      "isError": false,
+      "text": "{\n  \"code\": \"GLD-M2\",\n  \"id\": \"<uuid-3>\",\n  \"title\": \"Later, renamed\",\n  \"project\": \"GLD\",\n  \"status\": \"planned\",\n  \"stage\": \"idea\",\n  \"priority\": \"P2\",\n  \"at_risk\": false,\n  \"environments\": [\n    {\n      \"name\": \"dev\"\n    },\n    {\n      \"name\": \"prod\"\n    }\n  ],\n  \"open\": [],\n  \"next\": {\n    \"kind\": \"advance\",\n    \"to\": \"spec\",\n    \"text\": \"Advance to spec\"\n  },\n  \"checks\": []\n}"
+    },
+    {
+      "tool": "advance_stage",
+      "args": {
+        "milestone": "GLD-M1"
+      },
+      "isError": false,
+      "text": "{\n  \"code\": \"GLD-M1\",\n  \"id\": \"<uuid-2>\",\n  \"title\": \"Core\",\n  \"project\": \"GLD\",\n  \"status\": \"planned\",\n  \"stage\": \"spec\",\n  \"priority\": \"P2\",\n  \"at_risk\": false,\n  \"environments\": [\n    {\n      \"name\": \"dev\"\n    },\n    {\n      \"name\": \"prod\"\n    }\n  ],\n  \"open\": [],\n  \"next\": {\n    \"kind\": \"advance\",\n    \"to\": \"design\",\n    \"text\": \"Advance to design\"\n  },\n  \"checks\": [\n    {\n      \"key\": \"spec.accepted\",\n      \"stage\": \"spec\",\n      \"kind\": \"attest\",\n      \"source\": \"PMA@1.0.0\",\n      \"state\": \"passed\",\n      \"principle\": \"clarity\",\n      \"text\": \"Spec accepted, with acceptance criteria as a checklist\",\n      \"skill\": \"spec\",\n      \"result\": {\n        \"status\": \"passed\",\n        \"at\": \"2026-12-07\",\n        \"by\": \"tester\",\n        \"note\": \"reviewed\"\n      }\n    }\n  ]\n}"
+    },
+    {
+      "tool": "record_deployment",
+      "args": {
+        "milestone": "GLD-M1",
+        "env": "dev",
+        "ref": "abc1234"
+      },
+      "isError": false,
+      "text": "{\n  \"code\": \"GLD-M1\",\n  \"id\": \"<uuid-2>\",\n  \"title\": \"Core\",\n  \"project\": \"GLD\",\n  \"status\": \"planned\",\n  \"stage\": \"spec\",\n  \"priority\": \"P2\",\n  \"at_risk\": false,\n  \"environments\": [\n    {\n      \"name\": \"dev\",\n      \"reached\": {\n        \"at\": \"2026-12-07\",\n        \"ref\": \"abc1234\"\n      }\n    },\n    {\n      \"name\": \"prod\"\n    }\n  ],\n  \"open\": [],\n  \"next\": {\n    \"kind\": \"advance\",\n    \"to\": \"design\",\n    \"text\": \"Advance to design\"\n  },\n  \"checks\": [\n    {\n      \"key\": \"spec.accepted\",\n      \"stage\": \"spec\",\n      \"kind\": \"attest\",\n      \"source\": \"PMA@1.0.0\",\n      \"state\": \"passed\",\n      \"principle\": \"clarity\",\n      \"text\": \"Spec accepted, with acceptance criteria as a checklist\",\n      \"skill\": \"spec\",\n      \"result\": {\n        \"status\": \"passed\",\n        \"at\": \"2026-12-07\",\n        \"by\": \"tester\",\n        \"note\": \"reviewed\"\n      }\n    }\n  ]\n}"
+    },
+    {
+      "tool": "get_task",
+      "args": {
+        "id": "GLD-M1-T1"
+      },
+      "isError": false,
+      "text": "{\n  \"code\": \"GLD-M1-T1\",\n  \"id\": \"<uuid-4>\",\n  \"title\": \"Design\",\n  \"status\": \"in_progress\",\n  \"milestone\": \"GLD-M1\",\n  \"estimate\": 2,\n  \"spent\": 1,\n  \"order\": 1,\n  \"scheduled\": \"2026-12-07 09:00 → 2026-12-07 10:00\",\n  \"created\": \"2026-12-07\",\n  \"description\": \"## Log\\n\\n- 2026-12-07: 1h — start\",\n  \"milestone_context\": {\n    \"code\": \"GLD-M1\",\n    \"title\": \"Core\",\n    \"status\": \"planned\",\n    \"spec\": \"\"\n  },\n  \"project_context\": {\n    \"code\": \"GLD\",\n    \"title\": \"Golden project\"\n  },\n  \"comments\": [\n    {\n      \"id\": \"<uuid-6>\",\n      \"author\": \"agent\",\n      \"created_at\": \"2026-12-07T08:07:00.000Z\",\n      \"body\": \"first note\"\n    },\n    {\n      \"id\": \"<uuid-7>\",\n      \"author\": \"agent\",\n      \"created_at\": \"2026-12-07T08:08:00.000Z\",\n      \"body\": \"second note\"\n    }\n  ]\n}"
+    },
+    {
+      "tool": "get_task",
+      "args": {
+        "id": "GLD-M1-T99"
+      },
+      "isError": true,
+      "text": "Task GLD-M1-T99 not found"
+    },
+    {
+      "tool": "list_tasks",
+      "args": {},
+      "isError": false,
+      "text": "[\n  {\n    \"code\": \"GLD-M1-T1\",\n    \"id\": \"<uuid-4>\",\n    \"title\": \"Design\",\n    \"status\": \"in_progress\",\n    \"milestone\": \"GLD-M1\",\n    \"estimate\": 2,\n    \"spent\": 1,\n    \"order\": 1,\n    \"scheduled\": \"2026-12-07 09:00 → 2026-12-07 10:00\"\n  },\n  {\n    \"code\": \"GLD-M1-T2\",\n    \"id\": \"<uuid-5>\",\n    \"title\": \"Build\",\n    \"status\": \"todo\",\n    \"milestone\": \"GLD-M1\",\n    \"estimate\": 3,\n    \"depends_on\": [\n      \"GLD-M1-T1\"\n    ],\n    \"order\": 0,\n    \"scheduled\": \"2026-12-07 10:00 → 2026-12-07 14:00\"\n  }\n]"
+    },
+    {
+      "tool": "list_tasks",
+      "args": {
+        "project": "GLD",
+        "include_closed": true
+      },
+      "isError": false,
+      "text": "[\n  {\n    \"code\": \"GLD-M1-T1\",\n    \"id\": \"<uuid-4>\",\n    \"title\": \"Design\",\n    \"status\": \"in_progress\",\n    \"milestone\": \"GLD-M1\",\n    \"estimate\": 2,\n    \"spent\": 1,\n    \"order\": 1,\n    \"scheduled\": \"2026-12-07 09:00 → 2026-12-07 10:00\"\n  },\n  {\n    \"code\": \"GLD-M1-T2\",\n    \"id\": \"<uuid-5>\",\n    \"title\": \"Build\",\n    \"status\": \"todo\",\n    \"milestone\": \"GLD-M1\",\n    \"estimate\": 3,\n    \"depends_on\": [\n      \"GLD-M1-T1\"\n    ],\n    \"order\": 0,\n    \"scheduled\": \"2026-12-07 10:00 → 2026-12-07 14:00\"\n  }\n]"
+    },
+    {
+      "tool": "get_milestone",
+      "args": {
+        "id": "GLD-M1"
+      },
+      "isError": false,
+      "text": "{\n  \"code\": \"GLD-M1\",\n  \"id\": \"<uuid-2>\",\n  \"title\": \"Core\",\n  \"project\": \"GLD\",\n  \"status\": \"planned\",\n  \"stage\": \"spec\",\n  \"priority\": \"P2\",\n  \"tasks\": [\n    {\n      \"code\": \"GLD-M1-T1\",\n      \"id\": \"<uuid-4>\",\n      \"title\": \"Design\",\n      \"status\": \"in_progress\",\n      \"milestone\": \"GLD-M1\",\n      \"estimate\": 2,\n      \"spent\": 1,\n      \"order\": 1,\n      \"scheduled\": \"2026-12-07 09:00 → 2026-12-07 10:00\"\n    },\n    {\n      \"code\": \"GLD-M1-T2\",\n      \"id\": \"<uuid-5>\",\n      \"title\": \"Build\",\n      \"status\": \"todo\",\n      \"milestone\": \"GLD-M1\",\n      \"estimate\": 3,\n      \"depends_on\": [\n        \"GLD-M1-T1\"\n      ],\n      \"order\": 0,\n      \"scheduled\": \"2026-12-07 10:00 → 2026-12-07 14:00\"\n    }\n  ],\n  \"by_status\": {\n    \"in_progress\": 1,\n    \"todo\": 1\n  },\n  \"unestimated\": 0,\n  \"estimate_hours\": 5,\n  \"estimate_sd_hours\": 0,\n  \"spent_hours\": 1,\n  \"remaining_hours\": 4,\n  \"progress\": 0,\n  \"projected_finish\": \"2026-12-07\",\n  \"unscheduled\": 0,\n  \"spec\": \"\"\n}"
+    },
+    {
+      "tool": "list_milestones",
+      "args": {},
+      "isError": false,
+      "text": "[\n  {\n    \"code\": \"GLD-M1\",\n    \"id\": \"<uuid-2>\",\n    \"title\": \"Core\",\n    \"project\": \"GLD\",\n    \"status\": \"planned\",\n    \"stage\": \"spec\",\n    \"priority\": \"P2\",\n    \"tasks\": 2,\n    \"by_status\": {\n      \"in_progress\": 1,\n      \"todo\": 1\n    },\n    \"unestimated\": 0,\n    \"estimate_hours\": 5,\n    \"estimate_sd_hours\": 0,\n    \"spent_hours\": 1,\n    \"remaining_hours\": 4,\n    \"progress\": 0,\n    \"projected_finish\": \"2026-12-07\",\n    \"unscheduled\": 0\n  },\n  {\n    \"code\": \"GLD-M2\",\n    \"id\": \"<uuid-3>\",\n    \"title\": \"Later, renamed\",\n    \"project\": \"GLD\",\n    \"status\": \"planned\",\n    \"priority\": \"P2\",\n    \"tasks\": 0,\n    \"by_status\": {},\n    \"unestimated\": 0,\n    \"estimate_hours\": 0,\n    \"estimate_sd_hours\": 0,\n    \"spent_hours\": 0,\n    \"remaining_hours\": 0,\n    \"progress\": 0,\n    \"unscheduled\": 0\n  }\n]"
+    },
+    {
+      "tool": "get_project",
+      "args": {
+        "id": "GLD"
+      },
+      "isError": false,
+      "text": "{\n  \"code\": \"GLD\",\n  \"id\": \"<uuid-1>\",\n  \"title\": \"Golden project\",\n  \"status\": \"active\",\n  \"priority\": \"P2\",\n  \"playbook\": \"PMA@1.0.0\",\n  \"milestones\": 2,\n  \"milestones_by_status\": {\n    \"planned\": 2\n  },\n  \"tasks\": 2,\n  \"by_status\": {\n    \"in_progress\": 1,\n    \"todo\": 1\n  },\n  \"unestimated\": 0,\n  \"estimate_hours\": 5,\n  \"estimate_sd_hours\": 0,\n  \"spent_hours\": 1,\n  \"remaining_hours\": 4,\n  \"progress\": 0,\n  \"projected_finish\": \"2026-12-07\",\n  \"unscheduled\": 0,\n  \"description\": \"\",\n  \"milestone_list\": [\n    {\n      \"code\": \"GLD-M1\",\n      \"id\": \"<uuid-2>\",\n      \"title\": \"Core\",\n      \"project\": \"GLD\",\n      \"status\": \"planned\",\n      \"stage\": \"spec\",\n      \"priority\": \"P2\",\n      \"tasks\": 2,\n      \"by_status\": {\n        \"in_progress\": 1,\n        \"todo\": 1\n      },\n      \"unestimated\": 0,\n      \"estimate_hours\": 5,\n      \"estimate_sd_hours\": 0,\n      \"spent_hours\": 1,\n      \"remaining_hours\": 4,\n      \"progress\": 0,\n      \"projected_finish\": \"2026-12-07\",\n      \"unscheduled\": 0\n    },\n    {\n      \"code\": \"GLD-M2\",\n      \"id\": \"<uuid-3>\",\n      \"title\": \"Later, renamed\",\n      \"project\": \"GLD\",\n      \"status\": \"planned\",\n      \"priority\": \"P2\",\n      \"tasks\": 0,\n      \"by_status\": {},\n      \"unestimated\": 0,\n      \"estimate_hours\": 0,\n      \"estimate_sd_hours\": 0,\n      \"spent_hours\": 0,\n      \"remaining_hours\": 0,\n      \"progress\": 0,\n      \"unscheduled\": 0\n    }\n  ]\n}"
+    },
+    {
+      "tool": "list_projects",
+      "args": {},
+      "isError": false,
+      "text": "[\n  {\n    \"code\": \"GLD\",\n    \"id\": \"<uuid-1>\",\n    \"title\": \"Golden project\",\n    \"status\": \"active\",\n    \"priority\": \"P2\",\n    \"playbook\": \"PMA@1.0.0\",\n    \"milestones\": 2,\n    \"milestones_by_status\": {\n      \"planned\": 2\n    },\n    \"tasks\": 2,\n    \"by_status\": {\n      \"in_progress\": 1,\n      \"todo\": 1\n    },\n    \"unestimated\": 0,\n    \"estimate_hours\": 5,\n    \"estimate_sd_hours\": 0,\n    \"spent_hours\": 1,\n    \"remaining_hours\": 4,\n    \"progress\": 0,\n    \"projected_finish\": \"2026-12-07\",\n    \"unscheduled\": 0\n  }\n]"
+    },
+    {
+      "tool": "get_next",
+      "args": {},
+      "isError": false,
+      "text": "{\n  \"warnings\": [],\n  \"next\": [\n    {\n      \"project\": \"GLD\",\n      \"milestone\": \"GLD-M1\",\n      \"title\": \"Core\",\n      \"stage\": \"spec\",\n      \"priority\": \"P2\",\n      \"at_risk\": false,\n      \"action\": {\n        \"kind\": \"advance\",\n        \"to\": \"design\",\n        \"text\": \"Advance to design\"\n      },\n      \"open\": []\n    }\n  ],\n  \"today\": [\n    \"09:00–10:00 GLD-M1-T1 Design\",\n    \"10:00–12:00 GLD-M1-T2 Build\",\n    \"13:00–14:00 GLD-M1-T2 Build\"\n  ],\n  \"wip\": {\n    \"in_build\": [],\n    \"limit\": 3,\n    \"over\": false\n  }\n}"
+    },
+    {
+      "tool": "get_overview",
+      "args": {},
+      "isError": false,
+      "text": "{\n  \"now\": \"2026-12-07 08:33\",\n  \"timezone\": \"UTC\",\n  \"storage\": \"fs\",\n  \"task_counts\": {\n    \"in_progress\": 1,\n    \"todo\": 1\n  },\n  \"projects\": [\n    {\n      \"code\": \"GLD\",\n      \"id\": \"<uuid-1>\",\n      \"title\": \"Golden project\",\n      \"status\": \"active\",\n      \"priority\": \"P2\",\n      \"playbook\": \"PMA@1.0.0\",\n      \"milestones\": 2,\n      \"milestones_by_status\": {\n        \"planned\": 2\n      },\n      \"tasks\": 2,\n      \"by_status\": {\n        \"in_progress\": 1,\n        \"todo\": 1\n      },\n      \"unestimated\": 0,\n      \"estimate_hours\": 5,\n      \"estimate_sd_hours\": 0,\n      \"spent_hours\": 1,\n      \"remaining_hours\": 4,\n      \"progress\": 0,\n      \"projected_finish\": \"2026-12-07\",\n      \"unscheduled\": 0\n    }\n  ],\n  \"milestones\": [\n    {\n      \"code\": \"GLD-M1\",\n      \"id\": \"<uuid-2>\",\n      \"title\": \"Core\",\n      \"project\": \"GLD\",\n      \"status\": \"planned\",\n      \"stage\": \"spec\",\n      \"priority\": \"P2\",\n      \"tasks\": 2,\n      \"by_status\": {\n        \"in_progress\": 1,\n        \"todo\": 1\n      },\n      \"unestimated\": 0,\n      \"estimate_hours\": 5,\n      \"estimate_sd_hours\": 0,\n      \"spent_hours\": 1,\n      \"remaining_hours\": 4,\n      \"progress\": 0,\n      \"projected_finish\": \"2026-12-07\",\n      \"unscheduled\": 0\n    },\n    {\n      \"code\": \"GLD-M2\",\n      \"id\": \"<uuid-3>\",\n      \"title\": \"Later, renamed\",\n      \"project\": \"GLD\",\n      \"status\": \"planned\",\n      \"priority\": \"P2\",\n      \"tasks\": 0,\n      \"by_status\": {},\n      \"unestimated\": 0,\n      \"estimate_hours\": 0,\n      \"estimate_sd_hours\": 0,\n      \"spent_hours\": 0,\n      \"remaining_hours\": 0,\n      \"progress\": 0,\n      \"unscheduled\": 0\n    }\n  ],\n  \"today\": [\n    \"09:00–10:00 GLD-M1-T1 Design\",\n    \"10:00–12:00 GLD-M1-T2 Build\",\n    \"13:00–14:00 GLD-M1-T2 Build\"\n  ],\n  \"finish\": {\n    \"date\": \"2026-12-07\",\n    \"time\": \"14:00\"\n  },\n  \"remaining_hours\": 4,\n  \"at_risk\": [],\n  \"lifecycle\": {\n    \"warnings\": [],\n    \"next\": [\n      {\n        \"project\": \"GLD\",\n        \"milestone\": \"GLD-M1\",\n        \"title\": \"Core\",\n        \"stage\": \"spec\",\n        \"priority\": \"P2\",\n        \"at_risk\": false,\n        \"action\": {\n          \"kind\": \"advance\",\n          \"to\": \"design\",\n          \"text\": \"Advance to design\"\n        },\n        \"open\": []\n      }\n    ],\n    \"wip\": {\n      \"in_build\": [],\n      \"limit\": 3,\n      \"over\": false\n    }\n  },\n  \"not_scheduled\": [],\n  \"warnings\": [],\n  \"settings\": {\n    \"timezone\": \"UTC\",\n    \"work_hours\": {\n      \"mon\": [\n        \"09:00-12:00\",\n        \"13:00-17:00\"\n      ],\n      \"tue\": [\n        \"09:00-12:00\",\n        \"13:00-17:00\"\n      ],\n      \"wed\": [\n        \"09:00-12:00\",\n        \"13:00-17:00\"\n      ],\n      \"thu\": [\n        \"09:00-12:00\",\n        \"13:00-17:00\"\n      ],\n      \"fri\": [\n        \"09:00-12:00\",\n        \"13:00-17:00\"\n      ]\n    },\n    \"days_off\": [],\n    \"overrides\": {},\n    \"buffer\": 1,\n    \"min_block_hours\": 0.5,\n    \"max_task_hours\": 8,\n    \"horizon_days\": 90\n  }\n}"
+    },
+    {
+      "tool": "get_schedule",
+      "args": {},
+      "isError": false,
+      "text": "Schedule from 2026-12-07 08:45 — 4h of planned work, all done by Mon 7 Dec 14:00\n\n## Plan\n### Mon 7 Dec (2026-12-07) — 4h / 7h\n- 09:00–10:00 GLD-M1-T1 Design (1h)\n- 10:00–12:00 GLD-M1-T2 Build (2h)\n- 13:00–14:00 GLD-M1-T2 Build (1h)"
+    },
+    {
+      "tool": "get_schedule",
+      "args": {
+        "format": "json",
+        "days": 3
+      },
+      "isError": false,
+      "text": "{\n  \"from\": {\n    \"date\": \"2026-12-07\",\n    \"time\": \"08:45\"\n  },\n  \"days\": [\n    {\n      \"date\": \"2026-12-07\",\n      \"capacity_hours\": 7,\n      \"planned_hours\": 4,\n      \"blocks\": [\n        {\n          \"task\": \"<uuid-4>\",\n          \"date\": \"2026-12-07\",\n          \"start\": \"09:00\",\n          \"end\": \"10:00\",\n          \"hours\": 1\n        },\n        {\n          \"task\": \"<uuid-5>\",\n          \"date\": \"2026-12-07\",\n          \"start\": \"10:00\",\n          \"end\": \"12:00\",\n          \"hours\": 2\n        },\n        {\n          \"task\": \"<uuid-5>\",\n          \"date\": \"2026-12-07\",\n          \"start\": \"13:00\",\n          \"end\": \"14:00\",\n          \"hours\": 1\n        }\n      ]\n    }\n  ],\n  \"tasks\": [\n    {\n      \"id\": \"<uuid-4>\",\n      \"code\": \"GLD-M1-T1\",\n      \"title\": \"Design\",\n      \"milestone\": \"<uuid-2>\",\n      \"priority\": \"P2\",\n      \"hours\": 1,\n      \"start\": {\n        \"date\": \"2026-12-07\",\n        \"time\": \"09:00\"\n      },\n      \"end\": {\n        \"date\": \"2026-12-07\",\n        \"time\": \"10:00\"\n      },\n      \"late_days\": 0,\n      \"pulled_forward\": false\n    },\n    {\n      \"id\": \"<uuid-5>\",\n      \"code\": \"GLD-M1-T2\",\n      \"title\": \"Build\",\n      \"milestone\": \"<uuid-2>\",\n      \"priority\": \"P2\",\n      \"hours\": 3,\n      \"start\": {\n        \"date\": \"2026-12-07\",\n        \"time\": \"10:00\"\n      },\n      \"end\": {\n        \"date\": \"2026-12-07\",\n        \"time\": \"14:00\"\n      },\n      \"late_days\": 0,\n      \"pulled_forward\": false\n    }\n  ],\n  \"at_risk\": [],\n  \"unscheduled\": [],\n  \"warnings\": [],\n  \"total_hours\": 4,\n  \"finish\": {\n    \"date\": \"2026-12-07\",\n    \"time\": \"14:00\"\n  }\n}"
+    },
+    {
+      "tool": "get_estimation_stats",
+      "args": {},
+      "isError": false,
+      "text": "{\n  \"current_buffer\": 1,\n  \"overall\": {\n    \"samples\": 0,\n    \"estimated_hours\": 0,\n    \"actual_hours\": 0,\n    \"median_ratio\": 0,\n    \"within_25_percent\": 0\n  },\n  \"by_tag\": {},\n  \"note\": \"Fewer than 5 completed tasks with logged time — calibration is not reliable yet. Log time with `log_time` to improve it.\",\n  \"recent\": []\n}"
+    }
+  ]
+}

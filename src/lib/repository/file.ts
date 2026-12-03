@@ -2,6 +2,7 @@ import YAML from "yaml";
 import { z } from "zod";
 import { withFailure, type GithubFailure } from "../github/sync";
 import { parseMarkdown, toMarkdown } from "../markdown";
+import { StorageError } from "../storage-error";
 import { PlaybookVersion } from "../playbook";
 import type { FileStore } from "../store/types";
 import {
@@ -193,7 +194,7 @@ export class FileRepository implements Repository {
   async allocateNumbers(kind: "milestones" | "tasks", parentId: string, count: number) {
     const dir = PARENT[kind];
     const parent = await this.get<Project | Milestone>(dir, parentId);
-    if (!parent) throw new Error(`No ${dir.slice(0, -1)} with id ${parentId}`);
+    if (!parent) throw new StorageError(`No ${dir.slice(0, -1)} with id ${parentId}`);
     const counter = COUNTER[kind];
     const last = (parent as unknown as Record<string, number>)[counter];
     await this.store.write(`${dir}/${parentId}.md`, serialize(dir, { ...parent, [counter]: last + count }));
@@ -203,7 +204,7 @@ export class FileRepository implements Repository {
   async insert(changes: Changes) {
     for (const [dir, entity] of files(changes)) {
       if (!(await this.store.create(`${dir}/${entity.id}.md`, serialize(dir, entity)))) {
-        throw new Error(`${dir}/${entity.id}.md already exists`);
+        throw new StorageError(`${dir}/${entity.id}.md already exists`);
       }
     }
   }
@@ -263,7 +264,7 @@ export class FileRepository implements Repository {
       if (text === null) return undefined;
       try {
         const comment = TaskComment.parse(YAML.parse(text));
-        if (comment.task_id !== taskId || comment.id !== basename(p, ".yaml")) throw new Error("its ids don't match its path");
+        if (comment.task_id !== taskId || comment.id !== basename(p, ".yaml")) throw new StorageError("its ids don't match its path");
         return comment;
       } catch (err) {
         problems.push(problem(p, err));
@@ -281,9 +282,9 @@ export class FileRepository implements Repository {
   /** Validated first, and only on a stored task, as Postgres' checks and foreign key would. */
   async insertComment(comment: TaskComment) {
     const valid = TaskComment.parse(comment);
-    if ((await this.store.read(`tasks/${valid.task_id}.md`)) === null) throw new Error(`No task with id ${valid.task_id}`);
+    if ((await this.store.read(`tasks/${valid.task_id}.md`)) === null) throw new StorageError(`No task with id ${valid.task_id}`);
     if (!(await this.store.create(commentPath(valid.task_id, valid.id), toYaml(TaskComment.shape, valid)))) {
-      throw new Error(`${commentPath(valid.task_id, valid.id)} already exists`);
+      throw new StorageError(`${commentPath(valid.task_id, valid.id)} already exists`);
     }
   }
 
@@ -300,7 +301,7 @@ export class FileRepository implements Repository {
       if (text === null) return undefined;
       try {
         const snapshot = GithubSnapshot.parse(YAML.parse(text));
-        if (snapshotPath(snapshot.key) !== p) throw new Error(`its key ${snapshot.key} doesn't match its file name`);
+        if (snapshotPath(snapshot.key) !== p) throw new StorageError(`its key ${snapshot.key} doesn't match its file name`);
         return snapshot;
       } catch (err) {
         problems.push(problem(p, err));
@@ -331,7 +332,7 @@ export class FileRepository implements Repository {
       const entity = build(`${PREFIX[dir]}-${n}`);
       if (await this.store.create(`${dir}/${entity.id}.md`, serialize(dir, entity))) return entity;
     }
-    throw new Error(`Could not allocate a new ${PREFIX[dir]} id`);
+    throw new StorageError(`Could not allocate a new ${PREFIX[dir]} id`);
   }
 
   getUser(id: string) {

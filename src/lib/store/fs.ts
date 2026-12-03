@@ -1,5 +1,6 @@
 import { mkdir, readdir, readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { StorageError } from "../storage-error";
 import type { FileStore } from "./types";
 
 export class FsStore implements FileStore {
@@ -9,7 +10,7 @@ export class FsStore implements FileStore {
 
   private resolve(rel: string) {
     const full = path.resolve(this.root, rel);
-    if (!full.startsWith(path.resolve(this.root) + path.sep)) throw new Error(`Invalid path: ${rel}`);
+    if (!full.startsWith(path.resolve(this.root) + path.sep)) throw new StorageError(`Invalid path: ${rel}`);
     return full;
   }
 

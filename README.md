@@ -214,6 +214,26 @@ To adopt a playbook, store it and then pin it. Store it with `sync_playbook`, or
 
 Every code in the web UI (page headings, task lists) has a copy icon next to it. Paste the bare code, e.g. `WEB-M1-T3`, into an MCP-connected agent: the server instructions tell it to call `get_task`, which returns the task with its milestone spec, project and the status of each dependency, then set it in progress, do the work and `log_time` as it goes. `/mcp__my-pm__work_on_task WEB-M1-T3` spells out the same steps.
 
+## REST API
+
+The same operations as the MCP tools are served over HTTP, from one registry (`src/lib/ops/`): `GET /api/v1/ops` lists them and `POST /api/v1/ops/<name>` runs one.
+
+- `GET /api/v1/ops` returns `{ "result": [{ "name", "title", "description", "annotations", "input_schema" }] }`, in the MCP tool order. `input_schema` is the JSON Schema the MCP server shows for the tool.
+- `POST /api/v1/ops/<name>` takes the op's input as a JSON object (`{}` when it takes none) and returns `{ "result": ... }`. `get_schedule` with its default format returns its text as a string in `result`.
+- Send `Content-Type: application/json`: other content types are refused with 400, so a cross-site form cannot post here.
+- Auth is the same as for the rest of the app: `Authorization: Bearer <API key | PM_SECRET | session JWT>` or the session cookie. `add_comment` records the author `agent` for an API key or `PM_SECRET` and `you` for a signed-in session.
+- Every response carries `Cache-Control: no-store`.
+
+Errors are `{ "error", "message" }`:
+
+| Status | `error` | When |
+| --- | --- | --- |
+| 400 | `invalid_input` | Not JSON, not an object, wrong content type, input that fails the op's schema, a rule the op enforces (e.g. an empty comment) |
+| 401 | `unauthorized` | No or invalid credentials (with `WWW-Authenticate: Bearer realm="pm"`) |
+| 404 | `not_found` | Unknown operation, or a record that does not exist |
+| 409 | `conflict` | The write clashes with what is stored (e.g. changed content under a stored playbook version) |
+| 500 | `internal_error` | Anything unexpected, including storage failures; the message is always "Internal error." and the cause is logged |
+
 ## Editing in the web UI
 
 **Edit** on a project, milestone or task page turns it into markdown: the editable fields as YAML frontmatter, the description (a milestone's spec) as the body. **⌘/Ctrl+Enter** saves, **Esc** cancels.
@@ -407,7 +427,9 @@ migrations/              SQL schema, applied by `npm run db:migrate`
 scripts/                 db:smoke, db:migrate, db:import, db:export, auth:*-key(s)
 src/lib/github/          GitHub: client (server-only), overview/sync/webhook (pure), pull (page-open sync), views
 src/app/api/github/webhook/  GitHub webhook (HMAC-authenticated)
-src/lib/mcp/             MCP tools, prompts, server instructions
+src/lib/ops/             the operations registry: one module per op, shared by MCP and REST
+src/lib/mcp/             MCP server (registers the ops), prompts, server instructions
+src/app/api/v1/          REST API over the ops registry
 src/app/api/mcp/         MCP endpoint (+ WebMCP bridge script)
 src/app/api/playbooks/   POST a compiled playbook version (what pm-flow calls)
 src/lib/auth/            auth modes, password hashing, JWTs, sessions, sign-up/login, API keys

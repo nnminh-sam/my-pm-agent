@@ -27,7 +27,7 @@ function deny(request: NextRequest, message: string, clearCookie: boolean) {
   if (request.nextUrl.pathname.startsWith("/api/")) {
     response = NextResponse.json(
       { error: "unauthorized", message },
-      { status: 401, headers: { "WWW-Authenticate": 'Bearer realm="pm"' } },
+      { status: 401, headers: { "WWW-Authenticate": 'Bearer realm="pm"', "Cache-Control": "no-store" } },
     );
   } else {
     const login = new URL("/login", request.url);
