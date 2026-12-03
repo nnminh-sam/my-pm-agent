@@ -1,4 +1,5 @@
 import { neon } from "@neondatabase/serverless";
+import { StorageError } from "./storage-error";
 
 export type Row = Record<string, unknown>;
 export interface Statement {
@@ -13,8 +14,17 @@ export interface Db {
   transaction(statements: Statement[]): Promise<Row[][]>;
 }
 
+function createClient(url: string) {
+  try {
+    return neon(url);
+  } catch {
+    // The driver's own message quotes the connection string, password included: never pass it on.
+    throw new StorageError("DATABASE_URL is not a valid connection string");
+  }
+}
+
 export function neonDb(url: string): Db {
-  const sql = neon(url);
+  const sql = createClient(url);
   return {
     query: (text, params) => sql.query(text, params),
     transaction: (statements) => sql.transaction(statements.map((s) => sql.query(s.text, s.params))),
@@ -28,7 +38,7 @@ let dbUnpooled: Db | undefined;
 export function getDb(): Db {
   if (!db) {
     const url = process.env.DATABASE_URL;
-    if (!url) throw new Error("DATABASE_URL is not set");
+    if (!url) throw new StorageError("DATABASE_URL is not set");
     db = neonDb(url);
   }
   return db;
@@ -38,7 +48,7 @@ export function getDb(): Db {
 export function getUnpooledDb(): Db {
   if (!dbUnpooled) {
     const url = process.env.DATABASE_URL_UNPOOLED;
-    if (!url) throw new Error("DATABASE_URL_UNPOOLED is not set");
+    if (!url) throw new StorageError("DATABASE_URL_UNPOOLED is not set");
     dbUnpooled = neonDb(url);
   }
   return dbUnpooled;
